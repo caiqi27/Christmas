@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Merry Christmas my Katy</title>
+<meta name="claude:search" content="A full-screen animated Christmas tree greeting card on a night sky with falling snow and twinkling colored lights. Move the pointer to leave a sparkle trail, click the tree to hang new lights, click the sky for fireworks, and click the star for a golden burst. Also known as an interactive holiday e-card.">
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: #05081a; overflow: hidden; }
+  canvas { position: fixed; inset: 0; display: block; cursor: pointer; touch-action: none; }
+</style></head>
+<body><canvas id="c"></canvas>
+<script>
+const TEXT = 'Merry Christmas my Katy';
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const dpr = Math.min(window.devicePixelRatio || 1, 2);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+
+const LAYERS = [[0, 3, 2.4], [2, 4.7, 1.8], [3.7, 6.2, 1.2]];   // 三层树 (底, 顶, 半宽)
+const inTree = (x, y) => LAYERS.some(([y0, y1, w]) =>
+  y >= y0 && y <= y1 && Math.abs(x) <= w * (y1 - y) / (y1 - y0));
+const COLORS = ['#ff2a2a', '#ffd700', '#29c5ff', '#ff4fd8', '#ffffff', '#ff8c00', '#7CFC00'];
+
+// ---------- 树叶和彩灯用“树坐标”保存，窗口大小变化时自动重新缩放 ----------
+const leaves = [];
+for (const [y0, y1, w] of LAYERS) {
+  let n = 0;
+  while (n < 1400) {
+    const x = rand(-w, w), y = rand(y0, y1);
+    if (Math.abs(x) <= w * (y1 - y) / (y1 - y0)) {
+      leaves.push([x, y, pick(['#0f5132', '#198754', '#146c43', '#2d8a4e', '#1e7a46'])]); n++;
+    }
+  }
+}
+const lights = [];
+function addLight(x, y, isNew) {
+  lights.push({ x, y, c: pick(COLORS), ph: rand(0, 6.28),
+                sp: pick([2, 3, 4]) * rand(0.8, 1.2), boost: isNew ? 1 : 0, born: isNew ? 0 : 1 });
+}
+for (let i = 0; i < 170; i++) { const [x, y] = pick(leaves); addLight(x, y, false); }
+
+// ---------- 自适应全屏 ----------
+let W, H, S, X0, Y0, K, bg, snow = [], sky = [];
+const px  = (x, y) => [X0 + x * S, Y0 - (y + 1.7) * S];
+const toW = (mx, my) => [(mx - X0) / S, (Y0 - my) / S - 1.7];
+
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  S = Math.min(H / 9.0, W / 6.4);          // 树尽量撑满屏幕
+  K = S / 76;                              // 尺寸缩放系数
+  X0 = W / 2; Y0 = H / 2 + 4.5 * S;
+
+  // 背景：夜空渐变 + 树后暖光 + 树叶 + 树干 + 暗角，缓存成一张图
+  bg = document.createElement('canvas'); bg.width = W * dpr; bg.height = H * dpr;
+  const b = bg.getContext('2d'); b.scale(dpr, dpr);
+  const sky_g = b.createLinearGradient(0, 0, 0, H);
+  sky_g.addColorStop(0, '#03050f'); sky_g.addColorStop(0.55, '#0b1433'); sky_g.addColorStop(1, '#1a2350');
+  b.fillStyle = sky_g; b.fillRect(0, 0, W, H);
+  const [cx, cy] = px(0, 3);
+  const warm = b.createRadialGradient(cx, cy, 0, cx, cy, 5 * S);
+  warm.addColorStop(0, 'rgba(255,190,90,0.16)'); warm.addColorStop(1, 'rgba(255,190,90,0)');
+  b.fillStyle = warm; b.fillRect(0, 0, W, H);
+  // 地面积雪
+  const [, gy] = px(0, -0.7);
+  const ground = b.createLinearGradient(0, gy - 10 * K, 0, H);
+  ground.addColorStop(0, 'rgba(190,205,255,0)'); ground.addColorStop(0.25, 'rgba(190,205,255,0.10)');
+  ground.addColorStop(1, 'rgba(190,205,255,0.22)');
+  b.fillStyle = ground; b.beginPath(); b.ellipse(W / 2, H + 6 * S * 0.12, W * 0.9, H - gy + 30 * K, 0, 0, 7); b.fill();
+  const [tx, ty] = px(-0.35, 0);
+  b.fillStyle = '#5a3418'; b.fillRect(tx, ty, 0.7 * S, 0.7 * S);
+  b.globalAlpha = 0.92;
+  for (const [x, y, c] of leaves) {
+    const [a, d] = px(x, y);
+    b.fillStyle = c; b.beginPath(); b.arc(a, d, 2.1 * K, 0, 7); b.fill();
+  }
+  b.globalAlpha = 1;
+  const vig = b.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6);
+  vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,0.55)');
+  b.fillStyle = vig; b.fillRect(0, 0, W, H);
+
+  // 天上的小星星 & 三层远近不同的雪花（数量随屏幕大小变化）
+  const area = W * H / (800 * 700);
+  sky = Array.from({ length: Math.round(120 * area) }, () =>
+    ({ x: rand(0, W), y: rand(0, H * 0.7), r: rand(0.4, 1.3), ph: rand(0, 6.28), sp: rand(0.5, 2) }));
+  snow = Array.from({ length: Math.round(260 * area) }, () => {
+    const z = pick([0.5, 1, 1.8]);                       // 远 / 中 / 近
+    return { x: rand(0, W), y: rand(0, H), z, v: rand(0.5, 1) * z, vx: 0 };
+  });
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- 粒子 ----------
+let parts = [];
+function burst(x, y, n, colors, speed, gravity, life) {
+  for (let i = 0; i < n; i++) {
+    const ang = rand(0, Math.PI * 2), sp = rand(speed * 0.3, speed) * K;
+    parts.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, g: gravity * K,
+                 life: 0, max: rand(life * 0.6, life), c: pick(colors), size: rand(1.5, 3) * K });
+  }
+}
+
+// ---------- 鼠标 / 触摸互动 ----------
+let mouse = null, flash = 0, spin = 0, angle = 0, lastMove = -1e9;
+const starPos = () => px(0, 6.4);
+
+cv.addEventListener('pointermove', e => {
+  mouse = [e.clientX, e.clientY]; lastMove = performance.now();
+  for (let i = 0; i < 3; i++)
+    parts.push({ x: mouse[0], y: mouse[1], vx: rand(-0.6, 0.6) * K, vy: rand(-0.4, 0.8) * K, g: 0.02 * K,
+                 life: 0, max: rand(25, 45), c: pick(['#fff7c2', '#ffd700', '#ffffff']), size: rand(1, 2.5) * K });
+});
+cv.addEventListener('pointerleave', () => mouse = null);
+cv.addEventListener('pointerdown', e => {
+  const mx = e.clientX, my = e.clientY, [wx, wy] = toW(mx, my), [sx, sy] = starPos();
+  if (Math.hypot(mx - sx, my - sy) < 40 * K) {                       // 点星星
+    spin = 1; flash = 1;
+    burst(sx, sy, 200, ['#ffd700', '#fff2a8', '#ffffff', '#ffb700'], 8, 0.04, 100);
+  } else if (inTree(wx, wy)) {                                         // 点树：挂彩灯
+    addLight(wx, wy, true);
+    burst(mx, my, 20, [lights[lights.length - 1].c, '#ffffff'], 2.5, 0.03, 35);
+  } else {                                                             // 点空白：烟花
+    burst(mx, my, 130, [pick(COLORS), pick(COLORS), '#ffffff'], 6, 0.06, 85);
+  }
+});
+// 双击：进入 / 退出全屏
+cv.addEventListener('dblclick', () => {
+  const d = document;
+  if (!d.fullscreenElement) d.documentElement.requestFullscreen?.().catch(() => {});
+  else d.exitFullscreen?.();
+});
+
+function starPath(cx, cy, R, r, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 ? r : R, a = rot - Math.PI / 2 + i * Math.PI / 5;
+    ctx.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a));
+  }
+  ctx.closePath();
+}
+
+// ---------- 动画主循环 ----------
+const t0 = performance.now();
+function frame(now) {
+  const t = now / 1000;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(bg, 0, 0, W, H);
+
+  // 天上的星星眨眼
+  for (const s of sky) {
+    ctx.fillStyle = `rgba(255,255,255,${0.2 + 0.6 * (Math.sin(t * s.sp + s.ph) + 1) / 2})`;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
+  }
+
+  // 远处的雪（在树后面）
+  drawSnow(t, 0.5);
+
+  // 彩灯
+  const cores = [];
+  ctx.globalCompositeOperation = 'lighter';
+  for (const L of lights) {
+    const [a, c] = px(L.x, L.y);
+    if (mouse) { const d = Math.hypot(a - mouse[0], c - mouse[1]); if (d < 100 * K) L.boost = Math.max(L.boost, 1 - d / (100 * K)); }
+    let br = Math.pow((Math.sin(t * L.sp + L.ph) + 1) / 2, 3);
+    br = Math.max(br, L.boost, flash);
+    L.boost *= 0.95;
+    L.born = Math.min(1, L.born + 0.04);
+    const r = (2.5 + 8 * br) * K * (1 + 2.5 * (1 - L.born));
+    const g = ctx.createRadialGradient(a, c, 0, a, c, r * 3.2);
+    g.addColorStop(0, rgba(L.c, 0.6 * br)); g.addColorStop(1, rgba(L.c, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(a, c, r * 3.2, 0, 7); ctx.fill();
+    cores.push([a, c, r * 0.55 + K, L.c, 0.08 + 0.92 * br]);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (const [a, c, r, col, al] of cores) {
+    ctx.fillStyle = rgba(col, al); ctx.beginPath(); ctx.arc(a, c, r, 0, 7); ctx.fill();
+  }
+  flash *= 0.97;
+
+  // 星星
+  const [sx, sy] = starPos();
+  let s = (Math.sin(t * 2.2) + 1) / 2;
+  if (mouse && Math.hypot(mouse[0] - sx, mouse[1] - sy) < 70 * K) s = 1;
+  angle += spin * 0.35; spin *= 0.97;
+  ctx.globalCompositeOperation = 'lighter';
+  const gr = (40 + 40 * s + 80 * flash) * K;
+  const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, gr);
+  sg.addColorStop(0, `rgba(255,230,100,${0.25 + 0.45 * s})`); sg.addColorStop(1, 'rgba(255,230,100,0)');
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, gr, 0, 7); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  const R = (24 + 6 * s) * K;
+  starPath(sx, sy, R, R * 0.45, angle);
+  ctx.fillStyle = '#ffd700'; ctx.fill();
+  ctx.lineWidth = 2 * K; ctx.strokeStyle = '#b8860b'; ctx.stroke();
+
+  // 中、近处的雪（在树前面，更有层次）
+  drawSnow(t, 1); drawSnow(t, 1.8);
+
+  // 粒子
+  ctx.globalCompositeOperation = 'lighter';
+  parts = parts.filter(p => p.life < p.max).slice(-3000);
+  for (const p of parts) {
+    p.life++; p.vx *= 0.98; p.vy = p.vy * 0.98 + p.g; p.x += p.vx; p.y += p.vy;
+    const k = 1 - p.life / p.max;
+    ctx.fillStyle = rgba(p.c, k); ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * k), 0, 7); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  // 文字（流光 + 发光），字号随屏幕变化，过长时自动缩小
+  const [tx, ty] = px(0, -1.05);
+  let fs = 36 * K;
+  ctx.font = `bold ${fs}px Georgia, "Times New Roman", serif`;
+  let tw = ctx.measureText(TEXT).width;
+  if (tw > W * 0.92) { fs *= W * 0.92 / tw; ctx.font = `bold ${fs}px Georgia, "Times New Roman", serif`; tw = ctx.measureText(TEXT).width; }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const shine = (t * 0.35) % 1.6 - 0.3, cl = v => Math.min(Math.max(v, 0), 1);
+  const tg = ctx.createLinearGradient(tx - tw / 2, 0, tx + tw / 2, 0);
+  tg.addColorStop(0, '#ffd23b'); tg.addColorStop(cl(shine - 0.12), '#ffd23b');
+  tg.addColorStop(cl(shine), '#fffbe6'); tg.addColorStop(cl(shine + 0.12), '#ffd23b'); tg.addColorStop(1, '#ffd23b');
+  ctx.shadowColor = 'rgba(255,210,60,0.75)'; ctx.shadowBlur = 16 * K;
+  ctx.fillStyle = tg; ctx.fillText(TEXT, tx, ty);
+  ctx.shadowBlur = 0;
+
+  // 操作提示：开头显示几秒后淡出
+  const hintA = Math.max(0, Math.min(1, 9 - (now - t0) / 1000)) * 0.5;
+  if (hintA > 0) {
+    ctx.font = `${Math.max(11, 13 * K)}px sans-serif`; ctx.fillStyle = `rgba(255,255,255,${hintA})`;
+    const hint = W < 700 ? 'tap the tree  ✦  tap the sky  ✦  tap the star'
+      : 'move the mouse  ✦  click the tree  ✦  click the sky  ✦  click the star  ✦  double-click for full screen';
+    ctx.fillText(hint, W / 2, H - 16 * K);
+  }
+  requestAnimationFrame(frame);
+}
+
+function drawSnow(t, z) {
+  ctx.fillStyle = `rgba(255,255,255,${z < 1 ? 0.45 : z > 1 ? 0.95 : 0.8})`;
+  for (const f of snow) {
+    if (f.z !== z) continue;
+    if (mouse) {
+      const dx = f.x - mouse[0], dy = f.y - mouse[1], d = Math.hypot(dx, dy);
+      if (d < 80 * K && d > 0) { f.vx += dx / d * 0.8 * z; f.y += dy / d * 0.8 * z; }
+    }
+    f.vx *= 0.95;
+    f.x += f.vx + Math.sin(t + f.y * 0.02) * 0.3 * z;
+    f.y += f.v * K;
+    if (f.y > H + 5) { f.y = -5; f.x = rand(0, W); }
+    if (f.x < -5) f.x = W + 5; if (f.x > W + 5) f.x = -5;
+    ctx.beginPath(); ctx.arc(f.x, f.y, 1.3 * z * K, 0, 7); ctx.fill();
+  }
+}
+requestAnimationFrame(frame);
+</script></body></html>
